@@ -1316,6 +1316,10 @@ void startConfigPortal(const String& reason) {
 // ============================================================================
 void setup() {
     Serial.begin(115200);
+#if ARDUINO_USB_CDC_ON_BOOT
+    // Nunca deixa a placa travar esperando alguem ler o USB (monitor serial fechado)
+    Serial.setTxTimeoutMs(0);
+#endif
     delay(300);
 
     // Estado seguro desde o boot: pinos padrao em LOW (os modulos de rele ligam em HIGH).
