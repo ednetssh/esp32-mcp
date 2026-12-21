@@ -1,0 +1,11 @@
+# Artefatos de compilacao
+build/
+out/
+*.bin
+*.elf
+*.map
+*.log
+
+# Arquivos do sistema
+.DS_Store
+Thumbs.db
