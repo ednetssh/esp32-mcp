@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1470" width="1400" height="1470" role="img" aria-labelledby="title desc">
+  <title id="title">Esquema de ligacao de modulos de rele no ESP32-S3</title>
+  <desc id="desc">Diagrama em duas partes: ligacao de baixa tensao entre ESP32-S3, modulo de quatro reles e fonte externa de 5 V; e ligacao da rede eletrica com fase no COM, carga no NO e neutro, com avisos de seguranca.</desc>
+  <rect width="1400" height="1470" fill="#f5f8fc"/>
+
+  <text x="48" y="50" font-family="Segoe UI, Arial, sans-serif" font-size="33" font-weight="700" fill="#102a43">ESP32-S3 → módulo de relés → ventilador e 3 luzes</text>
+  <text x="48" y="84" font-family="Segoe UI, Arial, sans-serif" font-size="19" fill="#486581">A placa comanda os relés com 3,3 V. A rede elétrica fica isolada nos contatos COM e NO de cada relé.</text>
+
+  <!-- ================= PAINEL 1: BAIXA TENSAO ================= -->
+  <rect x="40" y="108" width="1320" height="635" rx="22" fill="#ffffff" stroke="#d9e2ec" stroke-width="2"/>
+  <text x="68" y="150" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#102a43">1. Lado de baixa tensão (3,3 V e 5 V): ESP32, módulo de relés e fonte externa</text>
+
+  <!-- Placa ESP32 -->
+  <rect x="68" y="175" width="292" height="405" rx="22" fill="#102a43"/>
+  <text x="214" y="213" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700" fill="#ffffff">ESP32-S3</text>
+  <text x="214" y="236" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" fill="#9fb3c8">saídas de comando</text>
+
+  <text x="86" y="296" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700" fill="#ffffff">GPIO 2   Ventilador</text>
+  <circle cx="360" cy="290" r="7" fill="#e03131" stroke="#ffffff" stroke-width="2"/>
+  <line x1="360" y1="290" x2="650" y2="290" stroke="#e03131" stroke-width="5" stroke-linecap="round"/>
+
+  <text x="86" y="351" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700" fill="#ffffff">GPIO 4   Luz da sala</text>
+  <circle cx="360" cy="345" r="7" fill="#f08c00" stroke="#ffffff" stroke-width="2"/>
+  <line x1="360" y1="345" x2="650" y2="345" stroke="#f08c00" stroke-width="5" stroke-linecap="round"/>
+
+  <text x="86" y="406" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700" fill="#ffffff">GPIO 18  Luz do quarto</text>
+  <circle cx="360" cy="400" r="7" fill="#2f9e44" stroke="#ffffff" stroke-width="2"/>
+  <line x1="360" y1="400" x2="650" y2="400" stroke="#2f9e44" stroke-width="5" stroke-linecap="round"/>
+
+  <text x="86" y="461" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700" fill="#ffffff">GPIO 5   Luz da cozinha</text>
+  <circle cx="360" cy="455" r="7" fill="#1971c2" stroke="#ffffff" stroke-width="2"/>
+  <line x1="360" y1="455" x2="650" y2="455" stroke="#1971c2" stroke-width="5" stroke-linecap="round"/>
+
+  <text x="214" y="558" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="700" fill="#ffffff">GND</text>
+  <circle cx="214" cy="580" r="7" fill="#9fb3c8" stroke="#ffffff" stroke-width="2"/>
+
+  <text x="505" y="272" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#486581">sinal de 3,3 V</text>
+
+  <!-- Modulo de 4 reles -->
+  <rect x="650" y="175" width="400" height="405" rx="20" fill="#f0f4f8" stroke="#486581" stroke-width="3"/>
+  <text x="850" y="213" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#102a43">MÓDULO DE 4 RELÉS</text>
+  <text x="850" y="236" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#486581">entradas ativas em HIGH (3,3 V)</text>
+
+  <circle cx="650" cy="290" r="6" fill="#e03131"/>
+  <text x="666" y="296" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#334e68">IN1</text>
+  <rect x="735" y="272" width="250" height="36" rx="6" fill="#d9e2ec" stroke="#627d98" stroke-width="2"/>
+  <text x="860" y="296" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="700" fill="#102a43">RELÉ 1  •  Ventilador</text>
+
+  <circle cx="650" cy="345" r="6" fill="#f08c00"/>
+  <text x="666" y="351" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#334e68">IN2</text>
+  <rect x="735" y="327" width="250" height="36" rx="6" fill="#d9e2ec" stroke="#627d98" stroke-width="2"/>
+  <text x="860" y="351" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="700" fill="#102a43">RELÉ 2  •  Luz da sala</text>
+
+  <circle cx="650" cy="400" r="6" fill="#2f9e44"/>
+  <text x="666" y="406" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#334e68">IN3</text>
+  <rect x="735" y="382" width="250" height="36" rx="6" fill="#d9e2ec" stroke="#627d98" stroke-width="2"/>
+  <text x="860" y="406" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="700" fill="#102a43">RELÉ 3  •  Luz do quarto</text>
+
+  <circle cx="650" cy="455" r="6" fill="#1971c2"/>
+  <text x="666" y="461" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#334e68">IN4</text>
+  <rect x="735" y="437" width="250" height="36" rx="6" fill="#d9e2ec" stroke="#627d98" stroke-width="2"/>
+  <text x="860" y="461" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="700" fill="#102a43">RELÉ 4  •  Luz da cozinha</text>
+
+  <text x="765" y="560" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#243b53">GND</text>
+  <circle cx="765" cy="580" r="7" fill="#334e68" stroke="#ffffff" stroke-width="2"/>
+  <text x="950" y="560" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#b45309">VCC (5 V)</text>
+  <circle cx="950" cy="580" r="7" fill="#f59f00" stroke="#ffffff" stroke-width="2"/>
+
+  <!-- Fonte externa de 5 V -->
+  <rect x="1100" y="290" width="230" height="200" rx="20" fill="#fff9db" stroke="#f59f00" stroke-width="3"/>
+  <text x="1215" y="327" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="700" fill="#664d03">FONTE EXTERNA</text>
+  <text x="1215" y="382" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="44" font-weight="800" fill="#e67700">5 V</text>
+  <text x="1215" y="412" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="17" fill="#664d03">mínimo 1 A</text>
+  <text x="1215" y="436" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#7c5a00">para os relés</text>
+  <circle cx="1100" cy="390" r="7" fill="#e8590c" stroke="#ffffff" stroke-width="2"/>
+  <circle cx="1100" cy="450" r="7" fill="#334e68" stroke="#ffffff" stroke-width="2"/>
+  <text x="1116" y="398" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="800" fill="#e8590c">+</text>
+  <text x="1116" y="459" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="800" fill="#334e68">−</text>
+
+  <!-- Fiacao de alimentacao -->
+  <path d="M950,580 L950,612 L1080,612 L1080,390 L1100,390" fill="none" stroke="#e8590c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M214,580 L214,650 L1090,650 L1090,450 L1100,450" fill="none" stroke="#334e68" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="765" y1="580" x2="765" y2="650" stroke="#334e68" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="765" cy="650" r="7" fill="#334e68"/>
+  <text x="835" y="640" font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#486581">terra comum</text>
+
+  <text x="68" y="700" font-family="Segoe UI, Arial, sans-serif" font-size="17" fill="#102a43">Os GND do ESP32, do módulo de relés e da fonte externa ficam todos ligados juntos (terra comum).</text>
+  <text x="68" y="724" font-family="Segoe UI, Arial, sans-serif" font-size="17" fill="#486581">Nunca aplique 5 V nos pinos GPIO do ESP32: os pinos de comando trabalham em 3,3 V.</text>
+
+  <!-- ================= PAINEL 2: REDE ELETRICA ================= -->
+  <rect x="40" y="765" width="1320" height="675" rx="22" fill="#ffffff" stroke="#d9e2ec" stroke-width="2"/>
+  <text x="68" y="808" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#102a43">2. Lado da rede elétrica (127/220 V): contatos do relé ligando a carga</text>
+
+  <!-- Rede -->
+  <rect x="80" y="880" width="180" height="240" rx="18" fill="#fff5f5" stroke="#c92a2a" stroke-width="3"/>
+  <text x="170" y="965" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="700" fill="#c92a2a">REDE</text>
+  <text x="170" y="995" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="19" fill="#5f2120">127/220 V</text>
+  <text x="170" y="1022" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" fill="#9b2c2c">tomada / disjuntor</text>
+  <circle cx="260" cy="940" r="7" fill="#e03131" stroke="#ffffff" stroke-width="2"/>
+  <circle cx="260" cy="1100" r="7" fill="#1971c2" stroke="#ffffff" stroke-width="2"/>
+
+  <!-- Fio fase ate o rele -->
+  <line x1="260" y1="940" x2="420" y2="940" stroke="#e03131" stroke-width="5"/>
+  <text x="282" y="926" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#c92a2a">FASE</text>
+
+  <!-- Contatos do rele -->
+  <rect x="420" y="830" width="460" height="240" rx="18" fill="#fff9db" stroke="#f59f00" stroke-width="3" stroke-dasharray="10 7"/>
+  <text x="650" y="862" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700" fill="#92400e">CONTATOS DO RELÉ (canal 1)</text>
+  <line x1="420" y1="940" x2="540" y2="940" stroke="#e03131" stroke-width="5"/>
+  <circle cx="540" cy="940" r="6" fill="#c92a2a"/>
+  <line x1="540" y1="940" x2="640" y2="902" stroke="#c92a2a" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="665" cy="940" r="6" fill="#c92a2a"/>
+  <line x1="665" y1="940" x2="880" y2="940" stroke="#e03131" stroke-width="5"/>
+  <text x="440" y="926" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#92400e">COM</text>
+  <text x="850" y="926" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#92400e">NO</text>
+  <text x="650" y="1000" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#78350f">Em repouso o braço fica aberto. Quando o ESP32 liga o relé,</text>
+  <text x="650" y="1023" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#78350f">o braço fecha e a corrente passa de COM para NO.</text>
+  <text x="650" y="1046" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#78350f">Ligue a carga em COM e NO. O borne NC fica sem ligação.</text>
+
+  <!-- Carga -->
+  <line x1="880" y1="940" x2="1006" y2="940" stroke="#e03131" stroke-width="5"/>
+  <circle cx="1040" cy="940" r="34" fill="#ffec99" stroke="#243b53" stroke-width="3.5"/>
+  <line x1="1016" y1="916" x2="1064" y2="964" stroke="#243b53" stroke-width="3"/>
+  <line x1="1016" y1="964" x2="1064" y2="916" stroke="#243b53" stroke-width="3"/>
+  <text x="1040" y="888" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="700" fill="#102a43">CARGA</text>
+  <text x="1040" y="1002" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#486581">lâmpada ou ventilador</text>
+
+  <!-- Retorno pelo neutro -->
+  <path d="M1074,940 L1170,940 L1170,1100 L260,1100" fill="none" stroke="#1971c2" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="282" y="1086" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#1971c2">NEUTRO</text>
+
+  <text x="68" y="1160" font-family="Segoe UI, Arial, sans-serif" font-size="18" fill="#334e68">Repita esta ligação para as outras três cargas: cada uma usa o COM e o NO do seu próprio relé (canais 2, 3 e 4).</text>
+
+  <!-- Aviso de seguranca -->
+  <rect x="68" y="1185" width="1264" height="232" rx="18" fill="#fff5f5" stroke="#e03131" stroke-width="2.5"/>
+  <text x="92" y="1224" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#c92a2a">ATENÇÃO: a rede elétrica de 127/220 V pode matar.</text>
+  <text x="92" y="1257" font-family="Segoe UI, Arial, sans-serif" font-size="17.5" fill="#5f2120">1. Desligue o disjuntor ou tire da tomada antes de mexer. Se não tiver prática com alta tensão, chame um eletricista.</text>
+  <text x="92" y="1285" font-family="Segoe UI, Arial, sans-serif" font-size="17.5" fill="#5f2120">2. Relé, fios e emendas da rede ficam presos dentro de uma caixa fechada, longe das mãos e da placa.</text>
+  <text x="92" y="1313" font-family="Segoe UI, Arial, sans-serif" font-size="17.5" fill="#5f2120">3. Confira no relé a tensão e a corrente máximas. O motor do ventilador puxa mais na partida e precisa de folga.</text>
+  <text x="92" y="1341" font-family="Segoe UI, Arial, sans-serif" font-size="17.5" fill="#5f2120">4. O firmware liga o relé com nível ALTO (HIGH). Se o seu módulo for ativo em LOW, ele funciona invertido até ajustar o código.</text>
+  <text x="92" y="1369" font-family="Segoe UI, Arial, sans-serif" font-size="17.5" fill="#5f2120">5. Prefira módulo com optoacoplador e chave de nível. Uma fonte externa de 5 V com pelo menos 1 A alimenta os quatro relés.</text>
+</svg>

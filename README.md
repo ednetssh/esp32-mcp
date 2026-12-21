@@ -29,11 +29,48 @@ O Wi-Fi e o código do Xiaozhi são configurados pelo celular e ficam salvos na 
 
 As saídas são sinais lógicos. Para lâmpadas e ventilador ligados à rede elétrica, é necessário usar módulos de relé ou outro driver adequado. Não ligue cargas diretamente nos pinos da placa.
 
+## Esquemas de ligação
+
+Os desenhos também estão na pasta [`docs`](docs), em PNG e SVG, para abrir em tamanho grande ou editar.
+
+### LEDs direto nos pinos (teste ou painel indicador)
+
+![Esquema de ligação de LEDs no ESP32-S3](docs/esquema-leds-esp32.png)
+
+Cada LED precisa de um resistor em série:
+
+**GPIO 2, 4, 18 ou 5 → resistor de 220 Ω a 330 Ω → ânodo (+) do LED → cátodo (-) → GND**
+
+- A saída em HIGH (3,3 V) acende; em LOW, apaga.
+- O cátodo é o lado chanfrado ou reto do LED. O GND é comum aos quatro LEDs.
+- Use 220 Ω para LED azul, verde ou branco; 330 Ω para vermelho e amarelo.
+- Nunca ligue o LED sem resistor e não ligue lâmpadas da rede elétrica direto nos pinos.
+
+### Relés para lâmpadas e ventilador
+
+![Esquema de ligação do módulo de relés ao ESP32-S3](docs/esquema-reles-esp32.png)
+
+| Sinal | Onde ligar |
+| --- | --- |
+| GPIO 2, 4, 18 e 5 | IN1, IN2, IN3 e IN4 do módulo de relés |
+| VCC do módulo | Polo positivo de uma fonte externa de 5 V (mínimo 1 A para os quatro relés) |
+| GND do módulo | GND do ESP32 e polo negativo da fonte externa (terra comum) |
+| FASE da rede | COM do relé de cada carga |
+| NO do relé | Um dos fios da lâmpada ou do ventilador |
+| Outro fio da carga | NEUTRO da rede |
+
+- Use o borne **NO** (normalmente aberto) e deixe o **NC** sem ligação. O contato fecha quando o relé é acionado.
+- O firmware aciona o relé com **HIGH (3,3 V)**. Use um módulo ativo em HIGH e que aceite sinal de 3,3 V. Se o seu módulo for ativo em LOW, ele funciona invertido até ajustar o código ou a chave de nível do módulo.
+- Confira a tensão e a corrente máximas do módulo. O motor do ventilador puxa mais corrente na partida e precisa de margem.
+
+> **Atenção:** a rede elétrica de 127/220 V pode matar. Desligue o disjuntor antes de mexer. Sem prática com alta tensão, chame um eletricista. Relé, fios e emendas da rede devem ficar dentro de caixa fechada, longe das mãos e da placa do ESP32. Nunca aplique 5 V nos pinos GPIO.
+
 ## Estrutura do repositório
 
 ```text
 .
 ├── .github/workflows/build.yml   Compilacao automatica no GitHub Actions
+├── docs/                         Esquemas de ligacao em PNG e SVG
 ├── ESP32-MCP/
 │   └── ESP32-MCP.ino             Firmware principal
 └── libraries/

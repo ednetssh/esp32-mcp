@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 840" width="1200" height="840" role="img" aria-labelledby="title desc">
+  <title id="title">Esquema de ligacao de LEDs no ESP32-S3</title>
+  <desc id="desc">Quatro LEDs ligados as saidas GPIO 2, GPIO 4, GPIO 18 e GPIO 5 do ESP32-S3, cada um com resistor em serie e retorno comum ao GND.</desc>
+  <rect width="1200" height="840" fill="#f5f8fc"/>
+
+  <text x="48" y="54" font-family="Segoe UI, Arial, sans-serif" font-size="33" font-weight="700" fill="#102a43">ESP32-S3 → LEDs indicadores (teste)</text>
+  <text x="48" y="88" font-family="Segoe UI, Arial, sans-serif" font-size="19" fill="#486581">Cada saída acende um LED. Saída em nível ALTO (3,3 V) = ligado. Cores dos LEDs são apenas sugestão.</text>
+
+  <!-- Placa ESP32 -->
+  <rect x="60" y="125" width="290" height="555" rx="24" fill="#102a43"/>
+  <text x="205" y="171" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="700" fill="#ffffff">ESP32-S3</text>
+  <text x="205" y="196" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#9fb3c8">placa de desenvolvimento</text>
+
+  <!-- Canal 1: Ventilador / GPIO2 / LED vermelho -->
+  <text x="324" y="265" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="700" fill="#ffffff">GPIO 2</text>
+  <text x="324" y="288" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#9fb3c8">Ventilador</text>
+  <circle cx="350" cy="260" r="7" fill="#e03131" stroke="#ffffff" stroke-width="2"/>
+  <line x1="350" y1="260" x2="440" y2="260" stroke="#243b53" stroke-width="5" stroke-linecap="round"/>
+  <rect x="440" y="240" width="120" height="40" rx="5" fill="#ffffff" stroke="#243b53" stroke-width="3"/>
+  <text x="500" y="228" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600" fill="#334e68">R1 220-330 Ω</text>
+  <line x1="560" y1="260" x2="652" y2="260" stroke="#243b53" stroke-width="5" stroke-linecap="round"/>
+  <text x="676" y="200" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="700" fill="#102a43">LED 1 • vermelho</text>
+  <path d="M665,230 L683,214 M683,214 L673,216 M683,214 L681,224" fill="none" stroke="#f08c00" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M690,236 L708,220 M708,220 L698,222 M708,220 L706,230" fill="none" stroke="#f08c00" stroke-width="2.6" stroke-linecap="round"/>
+  <polygon points="652,236 652,284 700,260" fill="#e03131" stroke="#243b53" stroke-width="3" stroke-linejoin="round"/>
+  <line x1="700" y1="234" x2="700" y2="286" stroke="#243b53" stroke-width="4" stroke-linecap="round"/>
+  <line x1="700" y1="260" x2="1085" y2="260" stroke="#243b53" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- Canal 2: Luz da sala / GPIO4 / LED amarelo -->
+  <text x="324" y="365" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="700" fill="#ffffff">GPIO 4</text>
+  <text x="324" y="388" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#9fb3c8">Luz da sala</text>
+  <circle cx="350" cy="360" r="7" fill="#f08c00" stroke="#ffffff" stroke-width="2"/>
+  <line x1="350" y1="360" x2="440" y2="360" stroke="#243b53" stroke-width="5" stroke-linecap="round"/>
+  <rect x="440" y="340" width="120" height="40" rx="5" fill="#ffffff" stroke="#243b53" stroke-width="3"/>
+  <text x="500" y="328" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600" fill="#334e68">R2 220-330 Ω</text>
+  <line x1="560" y1="360" x2="652" y2="360" stroke="#243b53" stroke-width="5" stroke-linecap="round"/>
+  <text x="676" y="300" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="700" fill="#102a43">LED 2 • amarelo</text>
+  <path d="M665,330 L683,314 M683,314 L673,316 M683,314 L681,324" fill="none" stroke="#f08c00" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M690,336 L708,320 M708,320 L698,322 M708,320 L706,330" fill="none" stroke="#f08c00" stroke-width="2.6" stroke-linecap="round"/>
+  <polygon points="652,336 652,384 700,360" fill="#fcc419" stroke="#243b53" stroke-width="3" stroke-linejoin="round"/>
+  <line x1="700" y1="334" x2="700" y2="386" stroke="#243b53" stroke-width="4" stroke-linecap="round"/>
+  <line x1="700" y1="360" x2="1085" y2="360" stroke="#243b53" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- Canal 3: Luz do quarto / GPIO18 / LED verde -->
+  <text x="324" y="465" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="700" fill="#ffffff">GPIO 18</text>
+  <text x="324" y="488" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#9fb3c8">Luz do quarto</text>
+  <circle cx="350" cy="460" r="7" fill="#2f9e44" stroke="#ffffff" stroke-width="2"/>
+  <line x1="350" y1="460" x2="440" y2="460" stroke="#243b53" stroke-width="5" stroke-linecap="round"/>
+  <rect x="440" y="440" width="120" height="40" rx="5" fill="#ffffff" stroke="#243b53" stroke-width="3"/>
+  <text x="500" y="428" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600" fill="#334e68">R3 220-330 Ω</text>
+  <line x1="560" y1="460" x2="652" y2="460" stroke="#243b53" stroke-width="5" stroke-linecap="round"/>
+  <text x="676" y="400" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="700" fill="#102a43">LED 3 • verde</text>
+  <path d="M665,430 L683,414 M683,414 L673,416 M683,414 L681,424" fill="none" stroke="#2f9e44" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M690,436 L708,420 M708,420 L698,422 M708,420 L706,430" fill="none" stroke="#2f9e44" stroke-width="2.6" stroke-linecap="round"/>
+  <polygon points="652,436 652,484 700,460" fill="#40c057" stroke="#243b53" stroke-width="3" stroke-linejoin="round"/>
+  <line x1="700" y1="434" x2="700" y2="486" stroke="#243b53" stroke-width="4" stroke-linecap="round"/>
+  <line x1="700" y1="460" x2="1085" y2="460" stroke="#243b53" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- Canal 4: Luz da cozinha / GPIO5 / LED azul -->
+  <text x="324" y="565" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="700" fill="#ffffff">GPIO 5</text>
+  <text x="324" y="588" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#9fb3c8">Luz da cozinha</text>
+  <circle cx="350" cy="560" r="7" fill="#1971c2" stroke="#ffffff" stroke-width="2"/>
+  <line x1="350" y1="560" x2="440" y2="560" stroke="#243b53" stroke-width="5" stroke-linecap="round"/>
+  <rect x="440" y="540" width="120" height="40" rx="5" fill="#ffffff" stroke="#243b53" stroke-width="3"/>
+  <text x="500" y="528" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600" fill="#334e68">R4 220-330 Ω</text>
+  <line x1="560" y1="560" x2="652" y2="560" stroke="#243b53" stroke-width="5" stroke-linecap="round"/>
+  <text x="676" y="500" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="700" fill="#102a43">LED 4 • azul</text>
+  <path d="M665,530 L683,514 M683,514 L673,516 M683,514 L681,524" fill="none" stroke="#1971c2" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M690,536 L708,520 M708,520 L698,522 M708,520 L706,530" fill="none" stroke="#1971c2" stroke-width="2.6" stroke-linecap="round"/>
+  <polygon points="652,536 652,584 700,560" fill="#339af0" stroke="#243b53" stroke-width="3" stroke-linejoin="round"/>
+  <line x1="700" y1="534" x2="700" y2="586" stroke="#243b53" stroke-width="4" stroke-linecap="round"/>
+  <line x1="700" y1="560" x2="1085" y2="560" stroke="#243b53" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- Terra comum -->
+  <text x="324" y="640" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="700" fill="#ffffff">GND</text>
+  <text x="324" y="662" text-anchor="end" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#9fb3c8">terra comum</text>
+  <circle cx="350" cy="635" r="7" fill="#9fb3c8" stroke="#ffffff" stroke-width="2"/>
+  <line x1="350" y1="635" x2="1085" y2="635" stroke="#243b53" stroke-width="5" stroke-linecap="round"/>
+  <line x1="1085" y1="260" x2="1085" y2="635" stroke="#243b53" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="1085" cy="260" r="7" fill="#243b53"/>
+  <circle cx="1085" cy="360" r="7" fill="#243b53"/>
+  <circle cx="1085" cy="460" r="7" fill="#243b53"/>
+  <circle cx="1085" cy="560" r="7" fill="#243b53"/>
+  <circle cx="1085" cy="635" r="7" fill="#243b53"/>
+
+  <!-- Legenda -->
+  <rect x="48" y="708" width="1104" height="104" rx="16" fill="#e6f0ff" stroke="#bcccdc" stroke-width="2"/>
+  <text x="72" y="740" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="600" fill="#102a43">LED tem polaridade: anodo (+) para o resistor; catodo (-, lado chanfrado/reto) para o GND.</text>
+  <text x="72" y="768" font-family="Segoe UI, Arial, sans-serif" font-size="18" fill="#102a43">Use um resistor de 220 Ω a 330 Ω em cada LED (220 Ω para azul, verde ou branco). Nunca ligue o LED direto no pino.</text>
+  <text x="72" y="796" font-family="Segoe UI, Arial, sans-serif" font-size="17" fill="#486581">Nao use GPIO0 (botao BOOT), GPIO19 nem GPIO20 (USB) para LEDs. Este esquema serve para LEDs pequenos de teste ou indicadores.</text>
+</svg>
