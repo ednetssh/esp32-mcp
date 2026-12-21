@@ -6,10 +6,10 @@
 #include <vector>
 #include <algorithm>
 
-#define FAN 2
-#define LIGHT1 4
-#define LIGHT2 18
-#define LIGHT3 5    // S3: GPIO19 e o USB nativo; usei o GPIO5 na luz 3
+// Quantidade maxima de saidas que podem ser ativadas e nomeadas pela pagina de ajustes.
+// As 4 primeiras sao as originais; as demais comecam desativadas e podem ser ligadas na pagina.
+#define MAX_OUTPUTS 12
+#define MAX_OUTPUT_NAME 64
 
 // Botao BOOT da placa (GPIO 0). Segure por ~2 s logo apos ligar para reconfigurar.
 #define CONFIG_BUTTON 0
@@ -42,6 +42,144 @@ unsigned long wifiLostAt = 0;
 // Declaradas antes para poderem ser usadas mais acima no arquivo
 String jsonEscape(const String& s);
 String buildEndpoint(String raw);
+
+// ============================================================================
+//  SAIDAS CONFIGURAVEIS (nome, pino e ativacao ficam salvos na flash da placa)
+// ============================================================================
+struct OutputConfig {
+    String name;
+    uint8_t pin;
+    bool enabled;
+};
+OutputConfig outputs[MAX_OUTPUTS];
+
+// Chaves usadas na API e na pagina: as 4 primeiras mantem os nomes antigos.
+const char* const OUTPUT_KEYS[MAX_OUTPUTS] = {
+    "fan", "l1", "l2", "l3", "o5", "o6", "o7", "o8", "o9", "o10", "o11", "o12"
+};
+const char* const OUTPUT_TOOL_NAMES[MAX_OUTPUTS] = {
+    "fan_control", "living_room_lights_control", "bedroom_lights_control",
+    "kitchen_lights_control", "output_5_control", "output_6_control",
+    "output_7_control", "output_8_control", "output_9_control",
+    "output_10_control", "output_11_control", "output_12_control"
+};
+const char* const OUTPUT_DEFAULT_NAMES[MAX_OUTPUTS] = {
+    "Ventilador", "Luz da sala", "Luz do quarto", "Luz da cozinha",
+    "Saída 5", "Saída 6", "Saída 7", "Saída 8",
+    "Saída 9", "Saída 10", "Saída 11", "Saída 12"
+};
+const uint8_t OUTPUT_DEFAULT_PINS[MAX_OUTPUTS] = {
+    2, 4, 18, 5, 6, 7, 8, 9, 10, 11, 12, 13
+};
+const bool OUTPUT_DEFAULT_ENABLED[MAX_OUTPUTS] = {
+    true, true, true, true, false, false, false, false, false, false, false, false
+};
+
+// GPIOs liberados para as saidas. Ficam de fora: 0 (BOOT), 3/45/46 (strapping),
+// 19/20 (USB nativo), 26-37 (flash/PSRAM), 38/48 (LED RGB de algumas placas) e 43/44 (serial).
+const uint8_t ALLOWED_PINS[] = {
+    1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 39, 40, 41, 42, 47
+};
+const uint8_t ALLOWED_PIN_COUNT = sizeof(ALLOWED_PINS) / sizeof(ALLOWED_PINS[0]);
+
+bool isAllowedPin(int pin) {
+    for (size_t i = 0; i < ALLOWED_PIN_COUNT; i++) {
+        if (ALLOWED_PINS[i] == pin) return true;
+    }
+    return false;
+}
+
+bool isAllowedOutputName(const String& name) {
+    if (name.length() == 0 || name.length() > MAX_OUTPUT_NAME) return false;
+    for (size_t i = 0; i < name.length(); i++) {
+        unsigned char c = (unsigned char)name[i];
+        if (c < 0x20 || c == 0x7F || c == '"' || c == '\\') return false;
+    }
+    return true;
+}
+
+String outputPrefKey(char prefix, int index) {
+    return String(prefix) + String(index);
+}
+
+void loadOutputs() {
+    for (int i = 0; i < MAX_OUTPUTS; i++) {
+        outputs[i].name = OUTPUT_DEFAULT_NAMES[i];
+        outputs[i].pin = OUTPUT_DEFAULT_PINS[i];
+        outputs[i].enabled = OUTPUT_DEFAULT_ENABLED[i];
+
+        String nameKey = outputPrefKey('n', i);
+        String pinKey = outputPrefKey('p', i);
+        String enKey = outputPrefKey('e', i);
+        if (prefs.isKey(nameKey.c_str())) {
+            String n = prefs.getString(nameKey.c_str(), "");
+            n.trim();
+            if (isAllowedOutputName(n)) outputs[i].name = n;
+        }
+        if (prefs.isKey(pinKey.c_str())) {
+            int p = prefs.getInt(pinKey.c_str(), -1);
+            if (isAllowedPin(p)) outputs[i].pin = (uint8_t)p;
+        }
+        if (prefs.isKey(enKey.c_str())) {
+            outputs[i].enabled = prefs.getBool(enKey.c_str(), OUTPUT_DEFAULT_ENABLED[i]);
+        }
+    }
+
+    // Protecao contra configuracao antiga/corrompida: uma saida ativa por pino.
+    for (int i = 0; i < MAX_OUTPUTS; i++) {
+        if (!outputs[i].enabled) continue;
+        for (int j = 0; j < i; j++) {
+            if (outputs[j].enabled && outputs[j].pin == outputs[i].pin) {
+                outputs[i].enabled = false;
+                Serial.print("[SAIDAS] Pino repetido; saida desativada: ");
+                Serial.println(outputs[i].name);
+                break;
+            }
+        }
+    }
+}
+
+bool parseOutputsPayload(const String& raw, String names[MAX_OUTPUTS],
+                         uint8_t pins[MAX_OUTPUTS], bool enabled[MAX_OUTPUTS], String& err) {
+    DynamicJsonDocument doc(4096);
+    DeserializationError e = deserializeJson(doc, raw);
+    if (e || !doc.is<JsonArray>() || doc.size() != MAX_OUTPUTS) {
+        err = "Dados das saídas inválidos.";
+        return false;
+    }
+    for (int i = 0; i < MAX_OUTPUTS; i++) {
+        JsonVariant v = doc[i];
+        if (!v.is<JsonArray>() || v.size() < 3) {
+            err = "Dados das saídas inválidos.";
+            return false;
+        }
+        String n = v[0].as<String>();
+        n.trim();
+        if (!isAllowedOutputName(n)) {
+            err = "Nome inválido na saída " + String(i + 1) + ". Use até 24 letras, sem aspas nem barra invertida.";
+            return false;
+        }
+        int p = v[1].is<int>() ? v[1].as<int>() : -1;
+        if (!isAllowedPin(p)) {
+            err = "GPIO inválido na saída " + String(i + 1) + ".";
+            return false;
+        }
+        names[i] = n;
+        pins[i] = (uint8_t)p;
+        enabled[i] = v[2].as<int>() ? true : false;
+    }
+    for (int i = 0; i < MAX_OUTPUTS; i++) {
+        if (!enabled[i]) continue;
+        for (int j = 0; j < i; j++) {
+            if (enabled[j] && pins[j] == pins[i]) {
+                err = "O GPIO " + String(pins[i]) + " está repetido nas saídas " +
+                      String(j + 1) + " e " + String(i + 1) + ". Cada saída ativa precisa de um pino diferente.";
+                return false;
+            }
+        }
+    }
+    return true;
+}
 
 // Pagina de configuracao com visual de aplicativo (HTML/CSS/JS embutidos)
 static const char PORTAL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
@@ -272,6 +410,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-s
 .linkcard{display:flex;align-items:center;gap:13px;padding:13px 10px;text-decoration:none;color:inherit}
 .linkcard .chev{color:var(--mut);flex:none}
 .foot{text-align:center;color:#64748b;font-size:12px;margin-top:16px;line-height:1.5}
+.empty{margin:0;padding:24px 10px;text-align:center;color:var(--mut);font-size:13.5px;line-height:1.55}
+.empty b{color:#cbd5e1}
 </style>
 </head>
 <body>
@@ -283,28 +423,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-s
 
   <span class="badge" id="badge"><i></i> <span id="badgeTxt">Conectando...</span></span>
 
-  <main class="card">
-    <div class="row" id="r-fan" data-r="fan" onclick="toggle('fan')">
-      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 12c1.8-2.3 3.4-3.4 5-4.4M12 12c-1.2-2.6-2.6-4.1-4.2-5.3M12 12c2.4.6 4.8.3 7-.4"/></svg></div>
-      <div class="meta"><b>Ventilador</b><span id="s-fan">Ligado &bull; pino 2</span></div>
-      <div class="sw"></div>
-    </div>
-    <div class="row" id="r-l1" data-r="l1" onclick="toggle('l1')">
-      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1.1 1.9h5c.1-.7.5-1.4 1.1-1.9A6 6 0 0 0 12 3z"/></svg></div>
-      <div class="meta"><b>Luz da sala</b><span id="s-l1">Desligado &bull; pino 4</span></div>
-      <div class="sw"></div>
-    </div>
-    <div class="row" id="r-l2" data-r="l2" onclick="toggle('l2')">
-      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M4 12V9a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3M4 12v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></div>
-      <div class="meta"><b>Luz do quarto</b><span id="s-l2">Desligado &bull; pino 18</span></div>
-      <div class="sw"></div>
-    </div>
-    <div class="row" id="r-l3" data-r="l3" onclick="toggle('l3')">
-      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20h12M8 16h8M12 3v3"/><path d="M7 8a5 5 0 0 0 10 0H7z"/></svg></div>
-      <div class="meta"><b>Luz da cozinha</b><span id="s-l3">Desligado &bull; pino 5</span></div>
-      <div class="sw"></div>
-    </div>
-  </main>
+  <main class="card" id="list"><p class="empty">Carregando sa&iacute;das...</p></main>
 
   <div class="toolbar">
     <button class="pri" onclick="all(1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Tudo ligar</button>
@@ -314,7 +433,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-s
   <div class="card" style="margin-top:14px">
     <a class="linkcard" href="/config">
       <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></div>
-      <div class="meta"><b>Token do Xiaozhi e Wi-Fi</b><span>Trocar sem perder a configura&ccedil;&atilde;o</span></div>
+      <div class="meta"><b>Wi-Fi, token, pinos e nomes</b><span>Ajustes do ESP32</span></div>
       <svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
     </a>
   </div>
@@ -322,40 +441,76 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-s
   <p class="foot">Mesma p&aacute;gina abre no celular, no PC ou pelo Xiaozhi.<br>Precisa estar na mesma rede Wi-Fi da casa.</p>
 </div>
 <script>
-var PINS={fan:'pino 2',l1:'pino 4',l2:'pino 18',l3:'pino 5'};
-var KEYS=['fan','l1','l2','l3'];
-function render(s){
-  for(var i=0;i<KEYS.length;i++){
-    var k=KEYS[i],on=!!s[k];
-    document.getElementById('r-'+k).classList.toggle('on',on);
-    document.getElementById('s-'+k).textContent=(on?'Ligado':'Desligado')+' \u2022 '+PINS[k];
-  }
-  var b=document.getElementById('badge');
-  b.classList.remove('off');
-  document.getElementById('badgeTxt').textContent='Online no Wi-Fi';
+var OUT=[], STATE={}, loaded=false;
+var FAN_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 12c1.8-2.3 3.4-3.4 5-4.4M12 12c-1.2-2.6-2.6-4.1-4.2-5.3M12 12c2.4.6 4.8.3 7-.4"/></svg>';
+var BULB_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1.1 1.9h5c.1-.7.5-1.4 1.1-1.9A6 6 0 0 0 12 3z"/></svg>';
+var PLUG_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2v6M15 2v6"/><path d="M6 8h12v3a6 6 0 0 1-5 5.9V21h-2v-4.1A6 6 0 0 1 6 11V8z"/></svg>';
+function setOnline(ok){
+  document.getElementById('badge').classList.toggle('off',!ok);
+  document.getElementById('badgeTxt').textContent=ok?'Online no Wi-Fi':'Sem resposta da placa';
 }
-function offline(){
-  document.getElementById('badge').classList.add('off');
-  document.getElementById('badgeTxt').textContent='Sem resposta da placa';
+function iconFor(item,idx){
+  if(item.key==='fan'||idx===0) return FAN_SVG;
+  if(item.key==='l1'||item.key==='l2'||item.key==='l3') return BULB_SVG;
+  return PLUG_SVG;
+}
+function build(list){
+  OUT=list||[];
+  var box=document.getElementById('list'); box.innerHTML='';
+  if(!OUT.length){
+    box.innerHTML='<p class="empty">Nenhuma sa&iacute;da ativa. Abra <b>Ajustes</b> para ativar pinos e dar nomes.</p>';
+    return;
+  }
+  OUT.forEach(function(item,idx){
+    var row=document.createElement('div'); row.className='row'; row.id='r-'+item.key; row.setAttribute('data-r',item.key);
+    var ico=document.createElement('div'); ico.className='ico'; ico.innerHTML=iconFor(item,idx);
+    var meta=document.createElement('div'); meta.className='meta';
+    var b=document.createElement('b'); b.textContent=item.name;
+    var sp=document.createElement('span'); sp.id='s-'+item.key; sp.textContent='Desligado \u2022 GPIO '+item.pin;
+    meta.appendChild(b); meta.appendChild(sp);
+    var sw=document.createElement('div'); sw.className='sw';
+    row.appendChild(ico); row.appendChild(meta); row.appendChild(sw);
+    row.addEventListener('click',function(){ toggle(item.key); });
+    box.appendChild(row);
+  });
+}
+function render(){
+  for(var i=0;i<OUT.length;i++){
+    var item=OUT[i], on=!!STATE[item.key];
+    var row=document.getElementById('r-'+item.key); if(!row) continue;
+    row.classList.toggle('on',on);
+    document.getElementById('s-'+item.key).textContent=(on?'Ligado':'Desligado')+' \u2022 GPIO '+item.pin;
+  }
 }
 function nudge(){
   var st=document.getElementById('devip');
   if(st.textContent==='--') st.textContent=location.host;
 }
-function refresh(){
-  fetch('/api/state',{cache:'no-store'}).then(function(r){return r.json();}).then(function(s){nudge();render(s);}).catch(offline);
+function applyState(s){
+  if(s&&typeof s==='object'){ STATE=s; render(); }
+  nudge(); setOnline(true);
+}
+function offline(){ setOnline(false); }
+function sync(){
+  if(!loaded){
+    fetch('/api/outputs',{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+      if(!j||!Array.isArray(j.outputs)) throw new Error('Resposta inv\u00e1lida.');
+      loaded=true; build(j.outputs);
+      return fetch('/api/state',{cache:'no-store'}).then(function(r){return r.json();}).then(applyState);
+    }).catch(offline);
+  }else{
+    fetch('/api/state',{cache:'no-store'}).then(function(r){return r.json();}).then(applyState).catch(offline);
+  }
 }
 function toggle(k){
-  var on=document.getElementById('r-'+k).classList.contains('on');
-  document.getElementById('r-'+k).classList.toggle('on',!on);
-  fetch('/api/set?r='+k+'&v='+(on?0:1),{cache:'no-store'}).then(function(r){return r.json();}).then(render).catch(function(){offline();refresh();});
+  var on=!!STATE[k];
+  fetch('/api/set?r='+encodeURIComponent(k)+'&v='+(on?0:1),{cache:'no-store'}).then(function(r){return r.json();}).then(applyState).catch(function(){offline();});
 }
 function all(v){
-  fetch('/api/all?v='+v,{cache:'no-store'}).then(function(r){return r.json();}).then(render).catch(function(){offline();refresh();});
+  fetch('/api/all?v='+v,{cache:'no-store'}).then(function(r){return r.json();}).then(applyState).catch(function(){offline();});
 }
-nudge();
-refresh();
-setInterval(refresh,2000);
+sync();
+setInterval(sync,2000);
 </script>
 </body>
 </html>)HTML";
@@ -402,6 +557,19 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-s
 .btn:disabled{filter:grayscale(.5) brightness(.8);cursor:default}
 .btn svg{width:19px;height:19px}
 .btn.ghost{background:rgba(255,255,255,.06);color:#e2e8f0;border:1px solid var(--line);box-shadow:none;margin-top:10px;font-size:13.5px;padding:14px 10px}
+.sec{margin-top:22px;padding-top:20px;border-top:1px solid var(--line)}
+.sec h2{margin:0 0 5px;font-size:18px}
+.sec .sub{margin:0 0 12px}
+.out{background:rgba(2,6,23,.34);border:1px solid var(--line);border-radius:16px;padding:11px 11px 12px;margin-top:10px;transition:opacity .2s,border-color .2s}
+.out.off{opacity:.62}
+.out-top{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.chk{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:650;color:#cbd5e1;cursor:pointer;user-select:none}
+.chk input{accent-color:#22d3ee;width:17px;height:17px;margin:0}
+.onum{font-size:12px;font-weight:700;color:#67e8f9}
+.pinsel{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--mut);font-weight:600;margin-left:auto}
+.pinsel select{background:#0b1526;color:var(--txt);border:1px solid var(--line);border-radius:9px;padding:6px 7px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;outline:0}
+.out .control{border-radius:12px}
+.out .control input{padding:11px 10px;font-size:14.5px}
 .foot{text-align:center;color:#64748b;font-size:12px;margin-top:14px;line-height:1.5}
 a.back{display:inline-flex;align-items:center;gap:6px;color:#67e8f9;text-decoration:none;font-size:13.5px;font-weight:600;margin-bottom:14px}
 a.back svg{width:16px;height:16px}
@@ -411,7 +579,7 @@ a.back svg{width:16px;height:16px}
 <div class="app">
   <header class="hero">
     <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#04222b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg></div>
-    <div><h1>Ajustes</h1><p>Token do Xiaozhi e Wi-Fi</p></div>
+    <div><h1>Ajustes</h1><p>Wi-Fi, token, pinos e nomes</p></div>
   </header>
 
   <a class="back" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>Voltar para os bot&otilde;es</a>
@@ -439,6 +607,13 @@ a.back svg{width:16px;height:16px}
       <p class="hint">Pode colar o link completo (wss://...) ou s&oacute; o c&oacute;digo. O resto da configura&ccedil;&atilde;o fica como est&aacute;.</p>
     </div>
 
+    <div class="sec">
+      <h2>Sa&iacute;das, pinos e nomes</h2>
+      <p class="sub">Ative at&eacute; 12 sa&iacute;das, escolha o GPIO de cada uma e d&ecirc; um nome. O nome aparece na p&aacute;gina inicial e no controle por voz do Xiaozhi.</p>
+      <div id="outs"><p class="hint">Carregando sa&iacute;das...</p></div>
+      <p class="hint">Cada sa&iacute;da ativa precisa de um GPIO diferente. Ficam de fora os pinos reservados: BOOT (GPIO 0), USB (19 e 20), mem&oacute;ria flash/PSRAM, LED RGB de algumas placas e serial. Para l&acirc;mpadas e ventilador na rede el&eacute;trica, use m&oacute;dulo de rel&eacute; com fonte pr&oacute;pria; nunca ligue a carga direto no pino.</p>
+    </div>
+
     <button class="btn" id="save"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>Salvar e reiniciar</button>
     <button class="btn ghost" id="portalBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 4v6h6M20 20v-6h-6"/><path d="M20 9a8 8 0 0 0-14-3L4 10M4 15a8 8 0 0 0 14 3l2-4"/></svg>Abrir modo configura&ccedil;&atilde;o (rede ESP32-MCP-Setup)</button>
   </main>
@@ -461,6 +636,63 @@ a.back svg{width:16px;height:16px}
   function hide(){msg.className='msg';}
   document.getElementById('okIp').textContent=location.host;
 
+  var outsBox=document.getElementById('outs');
+  var outs=[], allowed=[], outsLoaded=false;
+
+  function buildOutputs(j){
+    outsBox.innerHTML='';
+    outs=[];
+    allowed=Array.isArray(j.allowed)?j.allowed:[];
+    (j.outputs||[]).forEach(function(item,idx){
+      var row=document.createElement('div');
+      row.className='out'+(item.enabled?'':' off');
+
+      var top=document.createElement('div'); top.className='out-top';
+      var chk=document.createElement('label'); chk.className='chk';
+      var cb=document.createElement('input'); cb.type='checkbox'; cb.checked=!!item.enabled; cb.className='o-en';
+      cb.setAttribute('aria-label','Ativar sa\u00edda '+(idx+1));
+      var chkTxt=document.createElement('span'); chkTxt.textContent='Ativa';
+      chk.appendChild(cb); chk.appendChild(chkTxt);
+
+      var num=document.createElement('span'); num.className='onum'; num.textContent='Sa\u00edda '+(idx+1);
+      num.title='Chave: '+item.key+' \u2022 ferramenta: '+item.tool;
+
+      var ps=document.createElement('label'); ps.className='pinsel';
+      var psTxt=document.createElement('span'); psTxt.textContent='Pino';
+      var sel=document.createElement('select'); sel.className='o-pin';
+      sel.setAttribute('aria-label','GPIO da sa\u00edda '+(idx+1));
+      allowed.forEach(function(p){
+        var o=document.createElement('option'); o.value=String(p); o.textContent='GPIO '+p;
+        if(p===item.pin) o.selected=true;
+        sel.appendChild(o);
+      });
+      ps.appendChild(psTxt); ps.appendChild(sel);
+      top.appendChild(chk); top.appendChild(num); top.appendChild(ps);
+
+      var ctl=document.createElement('div'); ctl.className='control';
+      var nm=document.createElement('input'); nm.type='text'; nm.className='o-name'; nm.maxLength=24;
+      nm.value=item.name||''; nm.placeholder='Nome da sa\u00edda';
+      nm.setAttribute('aria-label','Nome da sa\u00edda '+(idx+1));
+      ctl.appendChild(nm);
+
+      row.appendChild(top); row.appendChild(ctl);
+      cb.addEventListener('change',function(){ row.classList.toggle('off',!cb.checked); });
+      outsBox.appendChild(row);
+      outs.push({cb:cb,name:nm,pin:sel,key:item.key});
+    });
+    outsLoaded=true;
+  }
+
+  function loadOutputs(){
+    fetch('/api/outputs',{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+      if(!j||!Array.isArray(j.outputs)||!Array.isArray(j.allowed)) throw new Error('Resposta inv\u00e1lida.');
+      buildOutputs(j);
+    }).catch(function(){
+      outsBox.innerHTML='<p class="hint">N\u00e3o foi poss\u00edvel carregar as sa\u00eddas agora. Recarregue a p\u00e1gina antes de salvar.</p>';
+    });
+  }
+  loadOutputs();
+
   fetch('/api/config',{cache:'no-store'}).then(function(r){return r.json();}).then(function(c){
     document.getElementById('ssid').value=c.ssid||'';
     document.getElementById('token').value=c.token||'';
@@ -482,9 +714,23 @@ a.back svg{width:16px;height:16px}
     var pass=document.getElementById('pass').value;
     if(!ssid){show('Informe o nome da rede Wi-Fi.');return;}
     if(!token){show('Cole o c\u00f3digo do Xiaozhi.');return;}
+    if(!outsLoaded){show('As sa\u00eddas ainda est\u00e3o carregando. Aguarde um instante e tente de novo.');return;}
+    var list=[], used={};
+    for(var i=0;i<outs.length;i++){
+      var o=outs[i], name=o.name.value.trim(), pin=parseInt(o.pin.value,10), en=o.cb.checked;
+      if(!name){show('D\u00ea um nome para a sa\u00edda '+(i+1)+'.');o.name.focus();return;}
+      if(/["\\]/.test(name)){show('O nome da sa\u00edda '+(i+1)+' n\u00e3o pode ter aspas nem barra invertida.');o.name.focus();return;}
+      if(!isFinite(pin)){show('Escolha o GPIO da sa\u00edda '+(i+1)+'.');return;}
+      if(en){
+        if(used[pin]){show('O GPIO '+pin+' est\u00e1 repetido nas sa\u00eddas '+used[pin]+' e '+(i+1)+'. Cada sa\u00edda ativa precisa de um pino diferente.');return;}
+        used[pin]=i+1;
+      }
+      list.push([name,pin,en?1:0]);
+    }
     btn.disabled=true;
     btn.textContent='Salvando...';
-    fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'ssid='+encodeURIComponent(ssid)+'&token='+encodeURIComponent(token)+'&pass='+encodeURIComponent(pass)})
+    var body='ssid='+encodeURIComponent(ssid)+'&token='+encodeURIComponent(token)+'&pass='+encodeURIComponent(pass)+'&outputs='+encodeURIComponent(JSON.stringify(list));
+    fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body})
     .then(function(r){return r.json();})
     .then(function(j){
       if(j&&j.ok){
@@ -515,26 +761,67 @@ a.back svg{width:16px;height:16px}
 </html>)HTML";
 
 // ============================================================================
-//  RELES: leitura/escrita compartilhada entre a pagina, a API e o Xiaozhi
+//  SAIDAS: leitura/escrita compartilhada entre a pagina, a API e o Xiaozhi
 // ============================================================================
-int relayPin(const String& r) {
-    if (r == "fan") return FAN;
-    if (r == "l1") return LIGHT1;
-    if (r == "l2") return LIGHT2;
-    if (r == "l3") return LIGHT3;
+int outputIndexByKey(const String& r) {
+    for (int i = 0; i < MAX_OUTPUTS; i++) {
+        if (r == OUTPUT_KEYS[i]) return i;
+    }
     return -1;
 }
 
+bool setOutputByIndex(int i, bool on) {
+    if (i < 0 || i >= MAX_OUTPUTS || !outputs[i].enabled) return false;
+    digitalWrite(outputs[i].pin, on ? HIGH : LOW);
+    return true;
+}
+
+void setAllOutputs(bool on) {
+    for (int i = 0; i < MAX_OUTPUTS; i++) {
+        if (outputs[i].enabled) digitalWrite(outputs[i].pin, on ? HIGH : LOW);
+    }
+}
+
 String relayStateJson() {
-    String j = "{\"fan\":";
-    j += digitalRead(FAN) ? "1" : "0";
-    j += ",\"l1\":";
-    j += digitalRead(LIGHT1) ? "1" : "0";
-    j += ",\"l2\":";
-    j += digitalRead(LIGHT2) ? "1" : "0";
-    j += ",\"l3\":";
-    j += digitalRead(LIGHT3) ? "1" : "0";
+    String j = "{";
+    for (int i = 0; i < MAX_OUTPUTS; i++) {
+        if (i > 0) j += ",";
+        j += "\"";
+        j += OUTPUT_KEYS[i];
+        j += "\":";
+        bool on = outputs[i].enabled && digitalRead(outputs[i].pin);
+        j += on ? "1" : "0";
+    }
     j += "}";
+    return j;
+}
+
+String outputsConfigJson() {
+    String j = "{\"ok\":true,\"max\":";
+    j += String(MAX_OUTPUTS);
+    j += ",\"allowed\":[";
+    for (size_t k = 0; k < ALLOWED_PIN_COUNT; k++) {
+        if (k > 0) j += ",";
+        j += String(ALLOWED_PINS[k]);
+    }
+    j += "],\"outputs\":[";
+    for (int i = 0; i < MAX_OUTPUTS; i++) {
+        if (i > 0) j += ",";
+        j += "{\"i\":";
+        j += String(i);
+        j += ",\"key\":\"";
+        j += OUTPUT_KEYS[i];
+        j += "\",\"name\":\"";
+        j += jsonEscape(outputs[i].name);
+        j += "\",\"pin\":";
+        j += String(outputs[i].pin);
+        j += ",\"enabled\":";
+        j += outputs[i].enabled ? "true" : "false";
+        j += ",\"tool\":\"";
+        j += OUTPUT_TOOL_NAMES[i];
+        j += "\"}";
+    }
+    j += "]}";
     return j;
 }
 
@@ -550,28 +837,29 @@ void handleApiState() {
     server.send(200, "application/json", relayStateJson());
 }
 
+void handleApiOutputs() {
+    server.send(200, "application/json", outputsConfigJson());
+}
+
 void handleApiSet() {
     String r = server.arg("r");
-    int pin = relayPin(r);
-    if (pin < 0) {
-        server.send(400, "application/json", "{\"ok\":false,\"msg\":\"Rel\\u00e9 desconhecido.\"}");
+    int idx = outputIndexByKey(r);
+    if (idx < 0 || !outputs[idx].enabled) {
+        server.send(400, "application/json", "{\"ok\":false,\"msg\":\"Sa\\u00edda desconhecida ou desativada.\"}");
         return;
     }
-    int v = server.arg("v").toInt() ? 1 : 0;
-    digitalWrite(pin, v ? HIGH : LOW);
+    bool on = server.arg("v").toInt() != 0;
+    setOutputByIndex(idx, on);
     Serial.print("[WEB] ");
-    Serial.print(r);
-    Serial.println(v ? " ligado" : " desligado");
+    Serial.print(outputs[idx].name);
+    Serial.println(on ? " ligado" : " desligado");
     server.send(200, "application/json", relayStateJson());
 }
 
 void handleApiAll() {
-    int v = server.arg("v").toInt() ? 1 : 0;
-    digitalWrite(FAN, v ? HIGH : LOW);
-    digitalWrite(LIGHT1, v ? HIGH : LOW);
-    digitalWrite(LIGHT2, v ? HIGH : LOW);
-    digitalWrite(LIGHT3, v ? HIGH : LOW);
-    Serial.println(v ? "[WEB] tudo ligado" : "[WEB] tudo desligado");
+    bool on = server.arg("v").toInt() != 0;
+    setAllOutputs(on);
+    Serial.println(on ? "[WEB] tudo ligado" : "[WEB] tudo desligado");
     server.send(200, "application/json", relayStateJson());
 }
 
@@ -606,9 +894,35 @@ void handleApiSaveConfig() {
         return;
     }
 
+    String outNames[MAX_OUTPUTS];
+    uint8_t outPins[MAX_OUTPUTS];
+    bool outEnabled[MAX_OUTPUTS];
+    bool hasOutputs = server.hasArg("outputs");
+    if (hasOutputs) {
+        String err;
+        if (!parseOutputsPayload(server.arg("outputs"), outNames, outPins, outEnabled, err)) {
+            server.send(400, "application/json", "{\"ok\":false,\"msg\":\"" + jsonEscape(err) + "\"}");
+            return;
+        }
+    }
+
     prefs.putString("ssid", s);
     if (p.length() > 0) prefs.putString("pass", p);
     prefs.putString("endpoint", endpoint);
+    if (hasOutputs) {
+        for (int i = 0; i < MAX_OUTPUTS; i++) {
+            String nk = outputPrefKey('n', i);
+            String pk = outputPrefKey('p', i);
+            String ek = outputPrefKey('e', i);
+            prefs.putString(nk.c_str(), outNames[i]);
+            prefs.putInt(pk.c_str(), outPins[i]);
+            prefs.putBool(ek.c_str(), outEnabled[i]);
+            outputs[i].name = outNames[i];
+            outputs[i].pin = outPins[i];
+            outputs[i].enabled = outEnabled[i];
+        }
+        Serial.println("[CONFIG] Saidas, pinos e nomes atualizados.");
+    }
     Serial.println("[CONFIG] Dados atualizados pela pagina de ajustes. Reiniciando...");
 
     server.send(200, "application/json", "{\"ok\":true}");
@@ -632,6 +946,7 @@ void startControlServer() {
     server.on("/", HTTP_GET, handleControlPage);
     server.on("/config", HTTP_GET, handleSettingsPage);
     server.on("/api/state", HTTP_GET, handleApiState);
+    server.on("/api/outputs", HTTP_GET, handleApiOutputs);
     server.on("/api/set", HTTP_GET, handleApiSet);
     server.on("/api/all", HTTP_GET, handleApiAll);
     server.on("/api/config", HTTP_GET, handleApiGetConfig);
@@ -644,7 +959,8 @@ void startControlServer() {
 }
 
 // ============================================================================
-//  Ferramentas MCP (controle do ventilador e das 3 luzes)
+//  Ferramentas MCP (uma ferramenta por saida ativa + todas as saidas)
+//  Os nomes das ferramentas sao fixos; a descricao usa o nome editado na pagina.
 // ============================================================================
 WebSocketMCP mcpClient;
 
@@ -662,150 +978,68 @@ void onConnectionStatus(bool connected) {
 
 // Function to register MCP tools
 void registerMcpTools() {
+    mcpClient.clearTools();
 
-    // Fan control tool
-    mcpClient.registerTool(
-        "fan_control",
-        "Điều khiển quạt",
-        R"({
-            "type": "object",
-            "properties": {
-                "state": {
-                    "type": "string",
-                    "enum": ["on", "off"]
-                }
-            },
-            "required": ["state"]
-        })",
-        [](const String& args) {
-            DynamicJsonDocument doc(256);
-            deserializeJson(doc, args);
-            String state = doc["state"].as<String>();
-
-            if (state == "on") digitalWrite(FAN, HIGH);
-            else if (state == "off") digitalWrite(FAN, LOW);
-
-            return WebSocketMCP::ToolResponse("{\"success\":true,\"state\":\"" + state + "\"}");
-        }
-    );
-    Serial.println("[MCP] Tool registrada: ventilador");
-
-    // Living room light control tool
-    mcpClient.registerTool(
-        "living_room_lights_control",
-        "Điều khiển đèn phòng khách",
-        R"({
-            "type": "object",
-            "properties": {
-                "state": {
-                    "type": "string",
-                    "enum": ["on", "off"]
-                }
-            },
-            "required": ["state"]
-        })",
-        [](const String& args) {
-            DynamicJsonDocument doc(256);
-            deserializeJson(doc, args);
-            String state = doc["state"].as<String>();
-
-            if (state == "on") digitalWrite(LIGHT1, HIGH);
-            else if (state == "off") digitalWrite(LIGHT1, LOW);
-
-            return WebSocketMCP::ToolResponse("{\"success\":true,\"state\":\"" + state + "\"}");
-        }
-    );
-    Serial.println("[MCP] Tool registrada: luz da sala");
-
-    // Tool điều khiển đèn phòng ngủ
-    mcpClient.registerTool(
-        "bedroom_lights_control",
-        "Điều khiển đèn phòng ngủ",
-        R"({
-            "type": "object",
-            "properties": {
-                "state": {
-                    "type": "string",
-                    "enum": ["on", "off"]
-                }
-            },
-            "required": ["state"]
-        })",
-        [](const String& args) {
-            DynamicJsonDocument doc(256);
-            deserializeJson(doc, args);
-            String state = doc["state"].as<String>();
-
-            if (state == "on") digitalWrite(LIGHT2, HIGH);
-            else if (state == "off") digitalWrite(LIGHT2, LOW);
-
-            return WebSocketMCP::ToolResponse("{\"success\":true,\"state\":\"" + state + "\"}");
-        }
-    );
-    Serial.println("[MCP] Tool registrada: luz do quarto");
-
-    // Kitchen light control tool
-    mcpClient.registerTool(
-        "kitchen_lights_control",
-        "Điều khiển đèn phòng bếp",
-        R"({
-            "type": "object",
-            "properties": {
-                "state": {
-                    "type": "string",
-                    "enum": ["on", "off"]
-                }
-            },
-            "required": ["state"]
-        })",
-        [](const String& args) {
-            DynamicJsonDocument doc(256);
-            deserializeJson(doc, args);
-            String state = doc["state"].as<String>();
-
-            if (state == "on") digitalWrite(LIGHT3, HIGH);
-            else if (state == "off") digitalWrite(LIGHT3, LOW);
-
-            return WebSocketMCP::ToolResponse("{\"success\":true,\"state\":\"" + state + "\"}");
-        }
-    );
-    Serial.println("[MCP] Tool registrada: luz da cozinha");
-
-    // All devices control tool
-    mcpClient.registerTool(
-        "all_devices_control",
-        "Điều khiển tất cả các thiết bị",
-        R"({
-            "type": "object",
-            "properties": {
-                "state": {
-                    "type": "string",
-                    "enum": ["on", "off"]
-                }
-            },
-            "required": ["state"]
-        })",
-        [](const String& args) {
-            DynamicJsonDocument doc(256);
-            deserializeJson(doc, args);
-            String state = doc["state"].as<String>();
-
-            if (state == "on") {
-                digitalWrite(FAN, HIGH);
-                digitalWrite(LIGHT1, HIGH);
-                digitalWrite(LIGHT2, HIGH);
-                digitalWrite(LIGHT3, HIGH);
-            } else if (state == "off") {
-                digitalWrite(FAN, LOW);
-                digitalWrite(LIGHT1, LOW);
-                digitalWrite(LIGHT2, LOW);
-                digitalWrite(LIGHT3, LOW);
+    const String schema = R"({
+        "type": "object",
+        "properties": {
+            "state": {
+                "type": "string",
+                "enum": ["on", "off"],
+                "description": "on para ligar, off para desligar"
             }
+        },
+        "required": ["state"]
+    })";
 
-            return WebSocketMCP::ToolResponse("{\"success\":true,\"state\":\"" + state + "\"}");
-        }
-    );
-    Serial.println("[MCP] Tool registrada: todos os dispositivos");
+    int enabledCount = 0;
+    for (int i = 0; i < MAX_OUTPUTS; i++) {
+        if (!outputs[i].enabled) continue;
+        enabledCount++;
+
+        String toolName = OUTPUT_TOOL_NAMES[i];
+        String description = String("Liga ou desliga: ") + outputs[i].name +
+                            " (GPIO " + String(outputs[i].pin) + ")";
+
+        mcpClient.registerTool(toolName, description, schema,
+            [i](const String& args) {
+                DynamicJsonDocument doc(256);
+                deserializeJson(doc, args);
+                String state = doc["state"].as<String>();
+
+                if (state == "on") digitalWrite(outputs[i].pin, HIGH);
+                else if (state == "off") digitalWrite(outputs[i].pin, LOW);
+
+                String reply = "{\"success\":true,\"state\":\"" + state +
+                               "\",\"output\":\"" + jsonEscape(outputs[i].name) + "\"}";
+                return WebSocketMCP::ToolResponse(reply);
+            }
+        );
+        Serial.print("[MCP] Tool registrada: ");
+        Serial.print(outputs[i].name);
+        Serial.print(" (");
+        Serial.print(toolName);
+        Serial.println(")");
+    }
+
+    if (enabledCount > 0) {
+        mcpClient.registerTool(
+            "all_devices_control",
+            "Liga ou desliga todas as saídas ativas de uma vez",
+            schema,
+            [](const String& args) {
+                DynamicJsonDocument doc(256);
+                deserializeJson(doc, args);
+                String state = doc["state"].as<String>();
+
+                if (state == "on") setAllOutputs(true);
+                else if (state == "off") setAllOutputs(false);
+
+                return WebSocketMCP::ToolResponse("{\"success\":true,\"state\":\"" + state + "\"}");
+            }
+        );
+        Serial.println("[MCP] Tool registrada: todas as saidas");
+    }
 }
 
 // ============================================================================
@@ -972,15 +1206,11 @@ void setup() {
     Serial.begin(115200);
     delay(300);
 
-    pinMode(FAN, OUTPUT);
-    pinMode(LIGHT1, OUTPUT);
-    pinMode(LIGHT2, OUTPUT);
-    pinMode(LIGHT3, OUTPUT);
-
-    digitalWrite(FAN, LOW);
-    digitalWrite(LIGHT1, LOW);
-    digitalWrite(LIGHT2, LOW);
-    digitalWrite(LIGHT3, LOW);
+    // Estado seguro desde o boot: pinos padrao em LOW (os modulos de rele ligam em HIGH).
+    for (int i = 0; i < MAX_OUTPUTS; i++) {
+        pinMode(OUTPUT_DEFAULT_PINS[i], OUTPUT);
+        digitalWrite(OUTPUT_DEFAULT_PINS[i], LOW);
+    }
 
     pinMode(CONFIG_BUTTON, INPUT_PULLUP);
 
@@ -992,6 +1222,18 @@ void setup() {
     wifiSsid = prefs.getString("ssid", "");
     wifiPass = prefs.getString("pass", "");
     mcpEndpoint = prefs.getString("endpoint", "");
+
+    // Carrega nomes, pinos e ativacao das saidas (o que nao estiver salvo usa o padrao)
+    loadOutputs();
+    for (int i = 0; i < MAX_OUTPUTS; i++) {
+        if (!outputs[i].enabled) continue;
+        pinMode(outputs[i].pin, OUTPUT);
+        digitalWrite(outputs[i].pin, LOW);
+        Serial.print("[SAIDAS] Ativa: ");
+        Serial.print(outputs[i].name);
+        Serial.print(" -> GPIO ");
+        Serial.println(outputs[i].pin);
+    }
 
     bool forcePortal = false;
 

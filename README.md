@@ -1,9 +1,11 @@
-# ESP32-MCP: ventilador e três luzes por voz e pelo navegador
+# ESP32-MCP: até 12 saídas com nome e pino editáveis por voz e pelo navegador
 
-Firmware para **ESP32-S3** que comanda um ventilador e três luzes (sala, quarto e cozinha) de duas formas:
+Firmware para **ESP32-S3** que comanda até 12 saídas, como um ventilador e luzes, de duas formas:
 
-- **Por voz:** integrado ao Xiaozhi, por meio de ferramentas MCP (WebSocket).
-- **Pelo navegador:** por uma página web que fica no próprio IP da placa, na rede local, com botões de ligar/desligar e uma tela de ajustes.
+- **Por voz:** integrado ao Xiaozhi, por meio de ferramentas MCP (WebSocket), com uma ferramenta para cada saída ativa.
+- **Pelo navegador:** por uma página web que fica no próprio IP da placa, na rede local, com botões de ligar/desligar e uma tela de ajustes para trocar Wi-Fi, token, pinos e nomes.
+
+As 4 saídas originais (ventilador, luz da sala, luz do quarto e luz da cozinha) já vêm ativas nos GPIOs 2, 4, 18 e 5. Outras 8 saídas podem ser ativadas, renomeadas e ligadas a outros pinos pela página de ajustes, sem regravar o firmware.
 
 O Wi-Fi e o código do Xiaozhi são configurados pelo celular e ficam salvos na memória da placa. **Nenhuma senha ou token fica no código deste repositório.**
 
@@ -11,27 +13,53 @@ O Wi-Fi e o código do Xiaozhi são configurados pelo celular e ficam salvos na 
 
 | Recurso | Como funciona |
 | --- | --- |
-| Ventilador, luz da sala, luz do quarto, luz da cozinha | Saídas digitais que ligam e desligam os módulos ligados à placa. Ao energizar a placa, tudo começa desligado. |
-| Controle por voz | Registra as ferramentas `fan_control`, `living_room_lights_control`, `bedroom_lights_control`, `kitchen_lights_control` e `all_devices_control` no servidor MCP do Xiaozhi. |
-| Página de controle | `http://IP-DA-PLACA/` mostra o estado atual e liga/desliga cada aparelho. |
-| Página de ajustes | `http://IP-DA-PLACA/config` permite trocar o Wi-Fi e o código do Xiaozhi sem usar o modo de configuração. |
+| Até 12 saídas configuráveis | Cada saída tem nome, pino e estado ativa/desativada salvos na flash da placa. As 4 originais já vêm ativas; as demais começam desativadas. Ao energizar a placa, tudo começa desligado. |
+| Controle por voz | Registra uma ferramenta MCP para cada saída ativa, usando o nome editado na descrição. As 4 originais mantêm `fan_control`, `living_room_lights_control`, `bedroom_lights_control` e `kitchen_lights_control`; as extras usam `output_5_control` até `output_12_control`. `all_devices_control` liga ou desliga todas as ativas. |
+| Página de controle | `http://IP-DA-PLACA/` mostra somente as saídas ativas, com o nome e o GPIO de cada uma, e liga/desliga individualmente ou todas juntas. |
+| Página de ajustes | `http://IP-DA-PLACA/config` permite trocar o Wi-Fi e o código do Xiaozhi, além de ativar/desativar cada saída, escolher o GPIO e editar o nome. |
 | Modo de configuração | Cria a rede Wi-Fi temporária `ESP32-MCP-Setup` (sem senha) e a página `http://192.168.4.1`. |
 
-## Pinos usados
+## Pinos e saídas
 
-| Saída | GPIO | Observação |
-| --- | --- | --- |
-| Ventilador | 2 | Sinal lógico de 3,3 V |
-| Luz da sala | 4 | Sinal lógico de 3,3 V |
-| Luz do quarto | 18 | Sinal lógico de 3,3 V |
-| Luz da cozinha | 5 | Sinal lógico de 3,3 V. O GPIO 19 seria o padrão do projeto original, mas foi trocado porque o USB nativo do S3 usa os GPIOs 19 e 20. |
-| Botão de configuração | 0 | É o botão **BOOT** da placa |
+| Saída | Nome padrão | GPIO padrão | Situação de fábrica |
+| --- | --- | --- | --- |
+| 1 | Ventilador | 2 | Ativa |
+| 2 | Luz da sala | 4 | Ativa |
+| 3 | Luz do quarto | 18 | Ativa |
+| 4 | Luz da cozinha | 5 | Ativa |
+| 5 a 12 | Saída 5 até Saída 12 | 6, 7, 8, 9, 10, 11, 12 e 13 | Desativadas; podem ser ativadas e configuradas |
+
+- O **botão de configuração** usa o GPIO 0 (botão **BOOT** da placa). Ele não aparece como saída.
+- Nome, GPIO e estado ativa/desativada de cada saída ficam salvos na memória da placa. O que não foi alterado continua no padrão.
+- Pinos liberados para as saídas: **1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 39, 40, 41, 42 e 47**.
+- Ficam de fora os pinos reservados: 0 (BOOT), 3, 45 e 46 (strapping), 19 e 20 (USB nativo), 26 a 37 (flash/PSRAM), 38 e 48 (LED RGB de algumas placas) e 43/44 (serial).
+- Cada saída ativa precisa usar um GPIO diferente. Pode haver até 12 saídas ativas.
+- A saída em **HIGH (3,3 V)** liga e em **LOW** desliga.
 
 As saídas são sinais lógicos. Para lâmpadas e ventilador ligados à rede elétrica, é necessário usar módulos de relé ou outro driver adequado. Não ligue cargas diretamente nos pinos da placa.
 
+### Ativar mais saídas e editar os nomes
+
+1. Abra `http://IP-DA-PLACA/config` no celular ou no computador ligado à mesma rede.
+2. Na seção **Saídas, pinos e nomes**, marque **Ativa** na saída desejada, escolha o **GPIO** e digite o **nome** (até 24 letras; acentos são aceitos).
+3. Repita para quantas saídas quiser, respeitando um GPIO diferente para cada saída ativa.
+4. Toque em **Salvar e reiniciar**. A placa reinicia, continua desligada e passa a mostrar na página inicial e no Xiaozhi somente as saídas ativas, com os novos nomes.
+
+Os nomes não podem conter aspas nem barra invertida. Para desativar uma saída, desmarque **Ativa** e salve; o nome e o pino escolhidos ficam guardados para quando ela for reativada.
+
+### Para automações (API local)
+
+| Endereço | Para que serve |
+| --- | --- |
+| `GET /api/state` | Estado atual de todas as chaves: `fan`, `l1`, `l2`, `l3` e `o5` até `o12` (1 ligado, 0 desligado). |
+| `GET /api/outputs` | Lista as 12 saídas com nome, GPIO, ativa/desativada, chave e nome da ferramenta MCP, além dos GPIOs permitidos. |
+| `GET /api/set?r=fan&v=1` | Liga (`v=1`) ou desliga (`v=0`) uma saída ativa pela chave (`fan`, `l1`, `l2`, `l3`, `o5` até `o12`). |
+| `GET /api/all?v=1` | Liga (`v=1`) ou desliga (`v=0`) todas as saídas ativas. |
+| `GET /api/config` e `POST /api/config` | Consulta e salva Wi-Fi, token, senha e, opcionalmente, a lista `outputs` com nome, GPIO e ativação de cada saída. |
+
 ## Esquemas de ligação
 
-Os desenhos também estão na pasta [`docs`](docs), em PNG e SVG, para abrir em tamanho grande ou editar.
+Os desenhos também estão na pasta [`docs`](docs), em PNG e SVG, para abrir em tamanho grande ou editar. Os esquemas ilustram as 4 saídas originais; para as saídas extras, repita a mesma ligação usando o GPIO escolhido no lugar do pino de exemplo.
 
 ### LEDs direto nos pinos (teste ou painel indicador)
 
@@ -39,12 +67,13 @@ Os desenhos também estão na pasta [`docs`](docs), em PNG e SVG, para abrir em 
 
 Cada LED precisa de um resistor em série:
 
-**GPIO 2, 4, 18 ou 5 → resistor de 220 Ω a 330 Ω → ânodo (+) do LED → cátodo (-) → GND**
+**GPIO da saída → resistor de 220 Ω a 330 Ω → ânodo (+) do LED → cátodo (-) → GND**
 
+- Vale para qualquer GPIO liberado, inclusive as saídas extras. As 4 originais usam GPIO 2, 4, 18 e 5.
 - A saída em HIGH (3,3 V) acende; em LOW, apaga.
-- O cátodo é o lado chanfrado ou reto do LED. O GND é comum aos quatro LEDs.
+- O cátodo é o lado chanfrado ou reto do LED. O GND é comum a todos os LEDs.
 - Use 220 Ω para LED azul, verde ou branco; 330 Ω para vermelho e amarelo.
-- Nunca ligue o LED sem resistor e não ligue lâmpadas da rede elétrica direto nos pinos.
+- Cada LED precisa do seu próprio resistor. Nunca ligue LED sem resistor nem lâmpadas da rede elétrica direto nos pinos.
 
 ### Relés para lâmpadas e ventilador
 
@@ -52,8 +81,8 @@ Cada LED precisa de um resistor em série:
 
 | Sinal | Onde ligar |
 | --- | --- |
-| GPIO 2, 4, 18 e 5 | IN1, IN2, IN3 e IN4 do módulo de relés |
-| VCC do módulo | Polo positivo de uma fonte externa de 5 V (mínimo 1 A para os quatro relés) |
+| GPIO de cada saída ativa (padrão: 2, 4, 18 e 5) | IN1, IN2, IN3 e IN4 do módulo (até 12 canais no total) |
+| VCC do módulo | Polo positivo de uma fonte externa de 5 V; para 4 relés, use no mínimo 1 A |
 | GND do módulo | GND do ESP32 e polo negativo da fonte externa (terra comum) |
 | FASE da rede | COM do relé de cada carga |
 | NO do relé | Um dos fios da lâmpada ou do ventilador |
@@ -62,6 +91,7 @@ Cada LED precisa de um resistor em série:
 - Use o borne **NO** (normalmente aberto) e deixe o **NC** sem ligação. O contato fecha quando o relé é acionado.
 - O firmware aciona o relé com **HIGH (3,3 V)**. Use um módulo ativo em HIGH e que aceite sinal de 3,3 V. Se o seu módulo for ativo em LOW, ele funciona invertido até ajustar o código ou a chave de nível do módulo.
 - Confira a tensão e a corrente máximas do módulo. O motor do ventilador puxa mais corrente na partida e precisa de margem.
+- Para usar as saídas extras, acrescente mais canais de relé (por exemplo, um segundo módulo de 4 ou 8 canais). Some o consumo das bobinas e escolha a fonte externa de 5 V com corrente suficiente.
 
 > **Atenção:** a rede elétrica de 127/220 V pode matar. Desligue o disjuntor antes de mexer. Sem prática com alta tensão, chame um eletricista. Relé, fios e emendas da rede devem ficar dentro de caixa fechada, longe das mãos e da placa do ESP32. Nunca aplique 5 V nos pinos GPIO.
 
@@ -132,9 +162,9 @@ Se a placa nao conseguir conectar no Wi-Fi salvo, ela abre o modo de configuraca
 
 ## Usar no dia a dia
 
-- **Voz:** fale com o Xiaozhi normalmente, por exemplo pedindo para ligar ou desligar o ventilador ou uma das luzes. Ele usa as ferramentas MCP registradas pela placa.
+- **Voz:** fale com o Xiaozhi normalmente, pedindo para ligar ou desligar o ventilador ou uma luz pelo nome que aparece na página. Depois de salvar um nome novo em Ajustes, a placa reinicia e registra a ferramenta com esse nome.
 - **Navegador:** na mesma rede de casa, abra `http://IP-DA-PLACA/` no celular ou no computador.
-- **Trocar o codigo do Xiaozhi ou o Wi-Fi:** na pagina de controle, toque em **Ajustes**. La tambem existe o botao **Abrir modo configuracao**.
+- **Trocar o código do Xiaozhi, o Wi-Fi, os pinos ou os nomes:** na página de controle, toque em **Ajustes**. Lá também existe o botão **Abrir modo configuração**.
 
 ### Reabrir o modo de configuracao pela placa
 
@@ -142,7 +172,7 @@ Com a placa ligada, segure o botao **BOOT** por cerca de 1,5 segundo logo nos pr
 
 ## Onde ficam os dados sensiveis
 
-O nome e a senha do Wi-Fi e o codigo do Xiaozhi ficam gravados apenas na memoria flash da placa, na area de configuracoes do firmware. Eles nao sao enviados para o GitHub.
+O nome e a senha do Wi-Fi, o codigo do Xiaozhi e a configuracao das saidas (nomes, pinos e ativacao) ficam gravados apenas na memoria flash da placa, na area de configuracoes do firmware. Eles nao sao enviados para o GitHub.
 
 Ao contribuir, nunca inclua senhas, tokens reais ou dados da sua rede em codigo, exemplos, prints ou descricoes de issues.
 
