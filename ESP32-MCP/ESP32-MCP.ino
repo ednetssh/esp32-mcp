@@ -9,7 +9,7 @@
 // Quantidade maxima de saidas que podem ser ativadas e nomeadas pela pagina de ajustes.
 // As 4 primeiras sao as originais; as demais comecam desativadas e podem ser ligadas na pagina.
 #define MAX_OUTPUTS 12
-#define MAX_OUTPUT_NAME 64
+#define MAX_OUTPUT_NAME 24
 
 // Botao BOOT da placa (GPIO 0). Segure por ~2 s logo apos ligar para reconfigurar.
 #define CONFIG_BUTTON 0
@@ -42,6 +42,8 @@ unsigned long wifiLostAt = 0;
 // Declaradas antes para poderem ser usadas mais acima no arquivo
 String jsonEscape(const String& s);
 String buildEndpoint(String raw);
+extern WebSocketMCP mcpClient;
+void registerMcpTools();
 
 // ============================================================================
 //  SAIDAS CONFIGURAVEIS (nome, pino e ativacao ficam salvos na flash da placa)
@@ -155,6 +157,7 @@ bool parseOutputsPayload(const String& raw, String names[MAX_OUTPUTS],
         }
         String n = v[0].as<String>();
         n.trim();
+        if (n.length() == 0) n = OUTPUT_DEFAULT_NAMES[i];
         if (!isAllowedOutputName(n)) {
             err = "Nome inválido na saída " + String(i + 1) + ". Use até 24 letras, sem aspas nem barra invertida.";
             return false;
@@ -455,7 +458,7 @@ function iconFor(item,idx){
   return PLUG_SVG;
 }
 function build(list){
-  OUT=list||[];
+  OUT=(list||[]).filter(function(x){return x&&x.enabled;});
   var box=document.getElementById('list'); box.innerHTML='';
   if(!OUT.length){
     box.innerHTML='<p class="empty">Nenhuma sa&iacute;da ativa. Abra <b>Ajustes</b> para ativar pinos e dar nomes.</p>';
@@ -570,6 +573,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-s
 .pinsel select{background:#0b1526;color:var(--txt);border:1px solid var(--line);border-radius:9px;padding:6px 7px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;outline:0}
 .out .control{border-radius:12px}
 .out .control input{padding:11px 10px;font-size:14.5px}
+.tbtn{border:1px solid rgba(34,211,238,.45);background:rgba(34,211,238,.12);color:#a5f3fc;font-family:inherit;font-size:11.5px;font-weight:700;padding:6px 10px;border-radius:9px;cursor:pointer}
+.tbtn.on{background:linear-gradient(135deg,rgba(34,211,238,.9),rgba(52,211,153,.9));color:#04222b;border-color:transparent}
+.saveout{margin-top:12px}
 .foot{text-align:center;color:#64748b;font-size:12px;margin-top:14px;line-height:1.5}
 a.back{display:inline-flex;align-items:center;gap:6px;color:#67e8f9;text-decoration:none;font-size:13.5px;font-weight:600;margin-bottom:14px}
 a.back svg{width:16px;height:16px}
@@ -611,6 +617,8 @@ a.back svg{width:16px;height:16px}
       <h2>Sa&iacute;das, pinos e nomes</h2>
       <p class="sub">Ative at&eacute; 12 sa&iacute;das, escolha o GPIO de cada uma e d&ecirc; um nome. O nome aparece na p&aacute;gina inicial e no controle por voz do Xiaozhi.</p>
       <div id="outs"><p class="hint">Carregando sa&iacute;das...</p></div>
+      <div class="msg" id="omsg"></div>
+      <button class="btn" id="saveOuts" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>Salvar sa&iacute;das (sem reiniciar)</button>
       <p class="hint">Cada sa&iacute;da ativa precisa de um GPIO diferente. Ficam de fora os pinos reservados: BOOT (GPIO 0), USB (19 e 20), mem&oacute;ria flash/PSRAM, LED RGB de algumas placas e serial. Para l&acirc;mpadas e ventilador na rede el&eacute;trica, use m&oacute;dulo de rel&eacute; com fonte pr&oacute;pria; nunca ligue a carga direto no pino.</p>
     </div>
 
@@ -637,7 +645,13 @@ a.back svg{width:16px;height:16px}
   document.getElementById('okIp').textContent=location.host;
 
   var outsBox=document.getElementById('outs');
+  var omsg=document.getElementById('omsg');
   var outs=[], allowed=[], outsLoaded=false;
+
+  function oshow(text,good){
+    omsg.textContent=text;
+    omsg.className='msg show'+(good?' good':'');
+  }
 
   function buildOutputs(j){
     outsBox.innerHTML='';
@@ -669,16 +683,37 @@ a.back svg{width:16px;height:16px}
       ps.appendChild(psTxt); ps.appendChild(sel);
       top.appendChild(chk); top.appendChild(num); top.appendChild(ps);
 
+      var tb=document.createElement('button'); tb.type='button'; tb.className='tbtn'; tb.textContent='Testar';
+      tb.setAttribute('aria-label','Testar sa\u00edda '+(idx+1));
+
       var ctl=document.createElement('div'); ctl.className='control';
       var nm=document.createElement('input'); nm.type='text'; nm.className='o-name'; nm.maxLength=24;
       nm.value=item.name||''; nm.placeholder='Nome da sa\u00edda';
       nm.setAttribute('aria-label','Nome da sa\u00edda '+(idx+1));
       ctl.appendChild(nm);
 
-      row.appendChild(top); row.appendChild(ctl);
+      row.appendChild(top); row.appendChild(tb); row.appendChild(ctl);
       cb.addEventListener('change',function(){ row.classList.toggle('off',!cb.checked); });
+      tb.addEventListener('click',function(){
+        if(!cb.checked){oshow('Marque "Ativa" na sa\u00edda '+(idx+1)+' e salve antes de testar.',false);return;}
+        tb.disabled=true;
+        fetch('/api/state',{cache:'no-store'}).then(function(r){return r.json();}).then(function(st){
+          var on=!!(st&&st[item.key]);
+          return fetch('/api/set?r='+encodeURIComponent(item.key)+'&v='+(on?0:1),{cache:'no-store'}).then(function(r){return r.json();}).then(function(ns){
+            tb.disabled=false;
+            if(ns&&ns.ok===false){oshow(ns.msg||'Sa\u00edda desativada. Salve primeiro.',false);return;}
+            var now=!!(ns&&ns[item.key]);
+            tb.textContent=now?'Desligar':'Testar';
+            tb.className='tbtn'+(now?' on':'');
+            oshow('Sa\u00edda '+(idx+1)+' '+(now?'ligada':'desligada')+'. Se nada aconteceu, confira a liga\u00e7\u00e3o no GPIO '+item.pin+'.',true);
+          });
+        }).catch(function(){
+          tb.disabled=false;
+          oshow('N\u00e3o foi poss\u00edvel testar agora.',false);
+        });
+      });
       outsBox.appendChild(row);
-      outs.push({cb:cb,name:nm,pin:sel,key:item.key});
+      outs.push({cb:cb,name:nm,pin:sel,key:item.key,row:row});
     });
     outsLoaded=true;
   }
@@ -688,10 +723,29 @@ a.back svg{width:16px;height:16px}
       if(!j||!Array.isArray(j.outputs)||!Array.isArray(j.allowed)) throw new Error('Resposta inv\u00e1lida.');
       buildOutputs(j);
     }).catch(function(){
+      outsLoaded=false;
       outsBox.innerHTML='<p class="hint">N\u00e3o foi poss\u00edvel carregar as sa\u00eddas agora. Recarregue a p\u00e1gina antes de salvar.</p>';
     });
   }
   loadOutputs();
+
+  // Monta a lista das 12 saidas e valida antes de enviar
+  function collectOutputs(){
+    if(!outsLoaded){show('As sa\u00eddas ainda est\u00e3o carregando. Aguarde um instante e tente de novo.');return null;}
+    var list=[], used={};
+    for(var i=0;i<outs.length;i++){
+      var o=outs[i], name=o.name.value.trim(), pin=parseInt(o.pin.value,10), en=o.cb.checked;
+      if(/["\\]/.test(name)){show('O nome da sa\u00edda '+(i+1)+' n\u00e3o pode ter aspas nem barra invertida.');o.name.focus();return null;}
+      if(name.length>24){show('O nome da sa\u00edda '+(i+1)+' passa de 24 letras.');o.name.focus();return null;}
+      if(!isFinite(pin)){show('Escolha o GPIO da sa\u00edda '+(i+1)+'.');return null;}
+      if(en){
+        if(used[pin]){show('O GPIO '+pin+' est\u00e1 repetido nas sa\u00eddas '+used[pin]+' e '+(i+1)+'. Cada sa\u00edda ativa precisa de um pino diferente.');return null;}
+        used[pin]=i+1;
+      }
+      list.push([name,pin,en?1:0]);
+    }
+    return list;
+  }
 
   fetch('/api/config',{cache:'no-store'}).then(function(r){return r.json();}).then(function(c){
     document.getElementById('ssid').value=c.ssid||'';
@@ -714,19 +768,8 @@ a.back svg{width:16px;height:16px}
     var pass=document.getElementById('pass').value;
     if(!ssid){show('Informe o nome da rede Wi-Fi.');return;}
     if(!token){show('Cole o c\u00f3digo do Xiaozhi.');return;}
-    if(!outsLoaded){show('As sa\u00eddas ainda est\u00e3o carregando. Aguarde um instante e tente de novo.');return;}
-    var list=[], used={};
-    for(var i=0;i<outs.length;i++){
-      var o=outs[i], name=o.name.value.trim(), pin=parseInt(o.pin.value,10), en=o.cb.checked;
-      if(!name){show('D\u00ea um nome para a sa\u00edda '+(i+1)+'.');o.name.focus();return;}
-      if(/["\\]/.test(name)){show('O nome da sa\u00edda '+(i+1)+' n\u00e3o pode ter aspas nem barra invertida.');o.name.focus();return;}
-      if(!isFinite(pin)){show('Escolha o GPIO da sa\u00edda '+(i+1)+'.');return;}
-      if(en){
-        if(used[pin]){show('O GPIO '+pin+' est\u00e1 repetido nas sa\u00eddas '+used[pin]+' e '+(i+1)+'. Cada sa\u00edda ativa precisa de um pino diferente.');return;}
-        used[pin]=i+1;
-      }
-      list.push([name,pin,en?1:0]);
-    }
+    var list=collectOutputs();
+    if(!list) return;
     btn.disabled=true;
     btn.textContent='Salvando...';
     var body='ssid='+encodeURIComponent(ssid)+'&token='+encodeURIComponent(token)+'&pass='+encodeURIComponent(pass)+'&outputs='+encodeURIComponent(JSON.stringify(list));
@@ -744,6 +787,28 @@ a.back svg{width:16px;height:16px}
       var m=ex&&ex.message?ex.message:'';
       if(!m||m.indexOf('fetch')>=0||m.indexOf('Failed')>=0||m.indexOf('NetworkError')>=0){m='N\u00e3o foi poss\u00edvel falar com o ESP32. Confira se o celular continua na mesma rede Wi-Fi.';}
       show(m);
+    });
+  };
+
+  document.getElementById('saveOuts').onclick=function(){
+    hide(); omsg.className='msg';
+    var list=collectOutputs();
+    if(!list) return;
+    var b=this;
+    b.disabled=true;
+    fetch('/api/outputs',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'outputs='+encodeURIComponent(JSON.stringify(list))})
+    .then(function(r){return r.json();})
+    .then(function(j){
+      b.disabled=false;
+      if(j&&j.ok){
+        oshow('Sa\u00eddas salvas e j\u00e1 valendo, sem reiniciar.',true);
+        if(Array.isArray(j.outputs)) buildOutputs(j);
+      }else{
+        oshow((j&&j.msg)||'N\u00e3o foi poss\u00edvel salvar as sa\u00eddas.',false);
+      }
+    }).catch(function(){
+      b.disabled=false;
+      oshow('N\u00e3o foi poss\u00edvel falar com o ESP32. Confira se o celular continua na mesma rede Wi-Fi.',false);
     });
   };
 
@@ -826,10 +891,12 @@ String outputsConfigJson() {
 }
 
 void handleControlPage() {
+    server.sendHeader("Cache-Control", "no-store, max-age=0");
     server.send_P(200, "text/html; charset=utf-8", CONTROL_HTML);
 }
 
 void handleSettingsPage() {
+    server.sendHeader("Cache-Control", "no-store, max-age=0");
     server.send_P(200, "text/html; charset=utf-8", SETTINGS_HTML);
 }
 
@@ -838,6 +905,49 @@ void handleApiState() {
 }
 
 void handleApiOutputs() {
+    server.sendHeader("Cache-Control", "no-store, max-age=0");
+    server.send(200, "application/json", outputsConfigJson());
+}
+
+// Salva apenas nomes, pinos e ativacao das saidas (sem Wi-Fi, sem token, sem reiniciar)
+void handleApiSaveOutputs() {
+    if (!server.hasArg("outputs")) {
+        server.send(400, "application/json", "{\"ok\":false,\"msg\":\"Dados das sa\\u00eddas ausentes.\"}");
+        return;
+    }
+    String outNames[MAX_OUTPUTS];
+    uint8_t outPins[MAX_OUTPUTS];
+    bool outEnabled[MAX_OUTPUTS];
+    String err;
+    if (!parseOutputsPayload(server.arg("outputs"), outNames, outPins, outEnabled, err)) {
+        String msg = "{\"ok\":false,\"msg\":\"" + jsonEscape(err) + "\"}";
+        server.send(400, "application/json", msg);
+        return;
+    }
+
+    // Desliga o que estava ligado antes de trocar pinos e nomes
+    setAllOutputs(false);
+
+    for (int i = 0; i < MAX_OUTPUTS; i++) {
+        String nk = outputPrefKey('n', i);
+        String pk = outputPrefKey('p', i);
+        String ek = outputPrefKey('e', i);
+        prefs.putString(nk.c_str(), outNames[i]);
+        prefs.putInt(pk.c_str(), outPins[i]);
+        prefs.putBool(ek.c_str(), outEnabled[i]);
+        outputs[i].name = outNames[i];
+        outputs[i].pin = outPins[i];
+        outputs[i].enabled = outEnabled[i];
+        if (outputs[i].enabled) {
+            pinMode(outputs[i].pin, OUTPUT);
+            digitalWrite(outputs[i].pin, LOW);
+        }
+    }
+
+    Serial.println("[CONFIG] Saidas salvas pela pagina de ajustes (sem reiniciar).");
+    if (mcpClient.isConnected()) registerMcpTools();
+
+    server.sendHeader("Cache-Control", "no-store, max-age=0");
     server.send(200, "application/json", outputsConfigJson());
 }
 
@@ -867,6 +977,7 @@ void handleApiGetConfig() {
     String j = "{\"ssid\":\"" + jsonEscape(wifiSsid) + "\",\"token\":\"" + jsonEscape(mcpEndpoint) + "\",\"hasPass\":";
     j += (wifiPass.length() > 0) ? "true" : "false";
     j += "}";
+    server.sendHeader("Cache-Control", "no-store, max-age=0");
     server.send(200, "application/json", j);
 }
 
@@ -947,6 +1058,7 @@ void startControlServer() {
     server.on("/config", HTTP_GET, handleSettingsPage);
     server.on("/api/state", HTTP_GET, handleApiState);
     server.on("/api/outputs", HTTP_GET, handleApiOutputs);
+    server.on("/api/outputs", HTTP_POST, handleApiSaveOutputs);
     server.on("/api/set", HTTP_GET, handleApiSet);
     server.on("/api/all", HTTP_GET, handleApiAll);
     server.on("/api/config", HTTP_GET, handleApiGetConfig);

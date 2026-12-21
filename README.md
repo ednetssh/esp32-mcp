@@ -43,16 +43,19 @@ As saídas são sinais lógicos. Para lâmpadas e ventilador ligados à rede el�
 1. Abra `http://IP-DA-PLACA/config` no celular ou no computador ligado à mesma rede.
 2. Na seção **Saídas, pinos e nomes**, marque **Ativa** na saída desejada, escolha o **GPIO** e digite o **nome** (até 24 letras; acentos são aceitos).
 3. Repita para quantas saídas quiser, respeitando um GPIO diferente para cada saída ativa.
-4. Toque em **Salvar e reiniciar**. A placa reinicia, continua desligada e passa a mostrar na página inicial e no Xiaozhi somente as saídas ativas, com os novos nomes.
+4. Toque em **Salvar saídas (sem reiniciar)**. As mudanças valem na hora, sem reiniciar e sem precisar preencher Wi-Fi ou token: a página inicial e o Xiaozhi passam a mostrar somente as saídas ativas, com os novos nomes.
+5. Use o botão **Testar** ao lado de cada saída ativa para ligar e desligar o pino na hora e conferir a ligação (LED, relé). Se nada acontecer, confira o fio no GPIO indicado.
 
-Os nomes não podem conter aspas nem barra invertida. Para desativar uma saída, desmarque **Ativa** e salve; o nome e o pino escolhidos ficam guardados para quando ela for reativada.
+O botão **Salvar e reiniciar** continua existindo para gravar Wi-Fi, senha ou token do Xiaozhi.
+
+Os nomes não podem conter aspas nem barra invertida. Nome em branco volta ao padrão ("Saída 5", "Saída 6" etc.). Para desativar uma saída, desmarque **Ativa** e toque em **Salvar saídas**; o nome e o pino escolhidos ficam guardados para quando ela for reativada.
 
 ### Para automações (API local)
 
 | Endereço | Para que serve |
 | --- | --- |
 | `GET /api/state` | Estado atual de todas as chaves: `fan`, `l1`, `l2`, `l3` e `o5` até `o12` (1 ligado, 0 desligado). |
-| `GET /api/outputs` | Lista as 12 saídas com nome, GPIO, ativa/desativada, chave e nome da ferramenta MCP, além dos GPIOs permitidos. |
+| `GET /api/outputs` e `POST /api/outputs` | Consulta e salva somente as 12 saídas (nome, GPIO e ativação, no campo `outputs`), sem Wi-Fi, token nem reinício. O POST devolve a lista atualizada com a mesma estrutura do GET. |
 | `GET /api/set?r=fan&v=1` | Liga (`v=1`) ou desliga (`v=0`) uma saída ativa pela chave (`fan`, `l1`, `l2`, `l3`, `o5` até `o12`). |
 | `GET /api/all?v=1` | Liga (`v=1`) ou desliga (`v=0`) todas as saídas ativas. |
 | `GET /api/config` e `POST /api/config` | Consulta e salva Wi-Fi, token, senha e, opcionalmente, a lista `outputs` com nome, GPIO e ativação de cada saída. |
@@ -162,7 +165,7 @@ Se a placa nao conseguir conectar no Wi-Fi salvo, ela abre o modo de configuraca
 
 ## Usar no dia a dia
 
-- **Voz:** fale com o Xiaozhi normalmente, pedindo para ligar ou desligar o ventilador ou uma luz pelo nome que aparece na página. Depois de salvar um nome novo em Ajustes, a placa reinicia e registra a ferramenta com esse nome.
+- **Voz:** fale com o Xiaozhi normalmente, pedindo para ligar ou desligar o ventilador ou uma luz pelo nome que aparece na página. Depois de salvar um nome novo em **Salvar saídas**, a placa já registra a ferramenta com esse nome, sem reiniciar.
 - **Navegador:** na mesma rede de casa, abra `http://IP-DA-PLACA/` no celular ou no computador.
 - **Trocar o código do Xiaozhi, o Wi-Fi, os pinos ou os nomes:** na página de controle, toque em **Ajustes**. Lá também existe o botão **Abrir modo configuração**.
 
